@@ -4,6 +4,7 @@ export type Theme = { id: string; title: string }
 export type Question = {
   id: string
   theme: string
+  official: boolean
   question: string
   answer: string
   choices: string[]
@@ -13,6 +14,7 @@ export type Question = {
 
 export const themes: Theme[] = bank.themes
 export const questions: Question[] = bank.questions
+export const officialQuestions = questions.filter((q) => q.official)
 export const byId = new Map(questions.map((q) => [q.id, q]))
 
 export const themeTitle = (id: string) => themes.find((t) => t.id === id)?.title ?? id

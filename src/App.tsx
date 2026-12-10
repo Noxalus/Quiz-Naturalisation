@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { EXAM, questions, themeTitle, themes } from './lib/data'
-import { buildSession, mistakes, themeMastery, type Item, type Mode } from './lib/quiz'
+import { EXAM, officialQuestions, questions, themeTitle, themes } from './lib/data'
+import { buildSession, mastery, mistakes, themeMastery, type Item, type Mode } from './lib/quiz'
 import { loadProgress, recordAnswers, recordExam, saveProgress, type Progress } from './lib/storage'
 
 type Answer = { item: Item; chosen: string; correct: boolean }
@@ -45,6 +45,7 @@ export default function App() {
       {screen.name === 'home' && (
         <Home
           progress={progress}
+          onOfficial={() => start('official', 'Questions officielles', { count: 20 })}
           onRandom={() => start('random', 'Quiz aléatoire', { count: 20 })}
           onThemes={() => setScreen({ name: 'themes' })}
           onExam={() => start('exam', 'Examen blanc')}
@@ -79,6 +80,7 @@ export default function App() {
 
 function Home(props: {
   progress: Progress
+  onOfficial: () => void
   onRandom: () => void
   onThemes: () => void
   onExam: () => void
@@ -90,6 +92,7 @@ function Home(props: {
   const pct = Math.round((mastered / questions.length) * 100)
   const errors = mistakes(progress).length
   const lastExam = progress.exams.at(-1)
+  const off = mastery(officialQuestions, progress)
 
   return (
     <main className="screen">
@@ -115,9 +118,16 @@ function Home(props: {
       </section>
 
       <nav className="menu">
-        <button className="menu-btn primary" onClick={props.onRandom}>
+        <button className="menu-btn primary" onClick={props.onOfficial}>
+          <span className="icon">⭐</span>
+          <span>
+            <strong>Questions officielles</strong>
+            <small>Les questions de connaissance publiées pour l'examen · {off.mastered} / {off.total} maîtrisées</small>
+          </span>
+        </button>
+        <button className="menu-btn" onClick={props.onRandom}>
           <span className="icon">🎲</span>
-          <span><strong>Quiz aléatoire</strong><small>20 questions, avec correction immédiate</small></span>
+          <span><strong>Quiz aléatoire</strong><small>20 questions sur tout le livret, plus approfondies</small></span>
         </button>
         <button className="menu-btn" onClick={props.onThemes}>
           <span className="icon">📚</span>
@@ -125,7 +135,7 @@ function Home(props: {
         </button>
         <button className="menu-btn" onClick={props.onExam}>
           <span className="icon">⏱️</span>
-          <span><strong>Examen blanc</strong><small>{EXAM.count} questions, {EXAM.minutes} min, {EXAM.passMark} bonnes réponses pour réussir</small></span>
+          <span><strong>Examen blanc</strong><small>{EXAM.count} questions officielles, {EXAM.minutes} min, {EXAM.passMark} bonnes réponses pour réussir</small></span>
         </button>
         <button className="menu-btn" onClick={props.onMistakes} disabled={errors === 0}>
           <span className="icon">🔁</span>
@@ -216,6 +226,7 @@ function Quiz({ session, onQuit, onFinish }: { session: Session; onQuit: () => v
       <div className="bar thin"><div style={{ width: `${(index / session.items.length) * 100}%` }} /></div>
       <p className="muted small">
         Question {index + 1} / {session.items.length} · {themeTitle(item.q.theme)}
+        {item.q.official && session.mode !== 'official' && <span className="badge">officielle</span>}
       </p>
       <h2 className="question">{item.q.question}</h2>
       <div className="choices">
@@ -237,7 +248,7 @@ function Quiz({ session, onQuit, onFinish }: { session: Session; onQuit: () => v
         <div className={`feedback ${chosen === item.q.answer ? 'ok' : 'ko'}`}>
           <strong>{chosen === item.q.answer ? 'Bonne réponse !' : 'Mauvaise réponse'}</strong>
           <p>{item.q.explanation}</p>
-          <p className="muted small">Livret du citoyen, page {item.q.page}</p>
+          <p className="muted small">{source(item.q.page)}</p>
           <button className="btn primary" onClick={next}>
             {index + 1 >= session.items.length ? 'Voir mon score' : 'Question suivante'}
           </button>
@@ -283,7 +294,7 @@ function Results({ session, answers, timedOut, onHome, onRetry }: { session: Ses
                   <p className="bad-text">Votre réponse : {a.chosen}</p>
                   <p className="good-text">Bonne réponse : {a.item.q.answer}</p>
                   <p className="small">{a.item.q.explanation}</p>
-                  <p className="muted small">Livret du citoyen, page {a.item.q.page}</p>
+                  <p className="muted small">{source(a.item.q.page)}</p>
                 </li>
               ))}
             </ul>
@@ -337,8 +348,10 @@ function About({ progress, onBack, onReset }: { progress: Progress; onBack: () =
           Il faut au moins {EXAM.passMark} bonnes réponses pour réussir.
         </p>
         <p className="small muted">
-          Les {questions.length} questions de cette appli ont été rédigées à partir du Livret du citoyen (édition mai 2026).
-          Ce ne sont pas les questions officielles de l'examen. En cas de doute, le livret et service-public.gouv.fr font foi.
+          Les {officialQuestions.length} « questions officielles » reprennent les intitulés de la liste des questions de connaissance
+          publiée par le ministère de l'Intérieur (décembre 2025). Les réponses proposées ont été rédigées à partir du Livret du citoyen :
+          elles ne sont pas forcément identiques à celles de l'examen. Les {questions.length - officialQuestions.length} autres questions
+          approfondissent le livret. En cas de doute, le livret et service-public.gouv.fr font foi.
         </p>
       </section>
       <section className="card">
@@ -370,6 +383,8 @@ function useCountdown(deadline: number | null) {
   }, [deadline])
   return deadline === null ? null : Math.max(0, deadline - now)
 }
+
+const source = (page: number) => (page > 0 ? `Livret du citoyen, page ${page}` : 'Information hors du livret du citoyen')
 
 const fmt = (ms: number) => {
   const s = Math.ceil(ms / 1000)

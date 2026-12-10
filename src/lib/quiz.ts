@@ -1,7 +1,7 @@
-import { EXAM, questions, themes, type Question } from './data'
+import { EXAM, officialQuestions, questions, themes, type Question } from './data'
 import type { Progress } from './storage'
 
-export type Mode = 'random' | 'theme' | 'exam' | 'mistakes'
+export type Mode = 'official' | 'random' | 'theme' | 'exam' | 'mistakes'
 export type Item = { q: Question; choices: string[] }
 
 export function shuffle<T>(arr: T[]): T[] {
@@ -37,20 +37,25 @@ export function buildSession(mode: Mode, progress: Progress, opts: { theme?: str
     const pool = questions.filter((q) => q.theme === opts.theme)
     return toItems(pickWeighted(pool, opts.count ?? pool.length, progress))
   }
+  if (mode === 'official') return toItems(pickWeighted(officialQuestions, opts.count ?? 20, progress))
   if (mode === 'mistakes') return toItems(shuffle(mistakes(progress)).slice(0, opts.count ?? 20))
   if (mode === 'exam') {
-    // Répartition proportionnelle à la taille de chaque thème.
+    // Questions de la liste officielle, réparties proportionnellement entre les thèmes.
     const picked: Question[] = []
     let remaining = EXAM.count
     themes.forEach((t, i) => {
-      const pool = questions.filter((q) => q.theme === t.id)
-      const n = i === themes.length - 1 ? remaining : Math.round((pool.length / questions.length) * EXAM.count)
+      const pool = officialQuestions.filter((q) => q.theme === t.id)
+      const n = i === themes.length - 1 ? remaining : Math.round((pool.length / officialQuestions.length) * EXAM.count)
       picked.push(...shuffle(pool).slice(0, n))
       remaining -= n
     })
     return toItems(shuffle(picked))
   }
   return toItems(pickWeighted(questions, opts.count ?? 20, progress))
+}
+
+export function mastery(pool: Question[], progress: Progress) {
+  return { total: pool.length, mastered: pool.filter((q) => progress.stats[q.id]?.lastCorrect).length }
 }
 
 export function themeMastery(themeId: string, progress: Progress) {

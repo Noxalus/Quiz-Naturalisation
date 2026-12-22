@@ -7,6 +7,8 @@ Application web (PWA) pour s'entraîner à l'**examen civique** de naturalisatio
 
 - **Questions officielles** : une question pour chaque intitulé de la liste officielle des questions de connaissance
   (ministère de l'Intérieur, décembre 2025, voir `docs/`), avec des réponses rédigées à partir du livret.
+- **Fiches de révision** : les questions et leurs réponses par thème, dans l'ordre du livret, avec la possibilité
+  de cacher les réponses pour s'interroger soi-même.
 - **Quiz aléatoire** : 20 questions avec correction immédiate, explication et page du livret.
 - **Quiz par thème** : les 6 grandes parties du livret, avec le taux de maîtrise de chacune.
 - **Examen blanc** : format officiel, 40 questions officielles en 45 minutes, réussite à 32 bonnes réponses.

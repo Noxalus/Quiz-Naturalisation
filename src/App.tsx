@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { EXAM, officialQuestions, questions, themeTitle, themes } from './lib/data'
+import { EXAM, officialQuestions, questions, themeTitle, themes, type Question } from './lib/data'
 import { buildSession, mastery, mistakes, themeMastery, type Item, type Mode } from './lib/quiz'
 import { loadProgress, recordAnswers, recordExam, saveProgress, type Progress } from './lib/storage'
 
@@ -8,6 +8,8 @@ type Session = { mode: Mode; title: string; items: Item[]; startedAt: number }
 type Screen =
   | { name: 'home' }
   | { name: 'themes' }
+  | { name: 'learn' }
+  | { name: 'sheet'; theme: string }
   | { name: 'quiz'; session: Session }
   | { name: 'results'; session: Session; answers: Answer[]; timedOut: boolean }
   | { name: 'about' }
@@ -46,6 +48,7 @@ export default function App() {
         <Home
           progress={progress}
           onOfficial={() => start('official', 'Questions officielles', { count: 20 })}
+          onLearn={() => setScreen({ name: 'learn' })}
           onRandom={() => start('random', 'Quiz aléatoire', { count: 20 })}
           onThemes={() => setScreen({ name: 'themes' })}
           onExam={() => start('exam', 'Examen blanc')}
@@ -55,6 +58,14 @@ export default function App() {
       )}
       {screen.name === 'themes' && (
         <Themes progress={progress} onBack={home} onPick={(id) => start('theme', themeTitle(id), { theme: id, count: 20 })} />
+      )}
+      {screen.name === 'learn' && <Learn onBack={home} onPick={(theme) => setScreen({ name: 'sheet', theme })} />}
+      {screen.name === 'sheet' && (
+        <Sheet
+          theme={screen.theme}
+          onBack={() => setScreen({ name: 'learn' })}
+          onQuiz={() => start('theme', themeTitle(screen.theme), { theme: screen.theme, count: 20 })}
+        />
       )}
       {screen.name === 'quiz' && (
         <Quiz key={screen.session.startedAt} session={screen.session} onQuit={home} onFinish={finish} />
@@ -81,6 +92,7 @@ export default function App() {
 function Home(props: {
   progress: Progress
   onOfficial: () => void
+  onLearn: () => void
   onRandom: () => void
   onThemes: () => void
   onExam: () => void
@@ -124,6 +136,10 @@ function Home(props: {
             <strong>Questions officielles</strong>
             <small>Les questions de connaissance publiées pour l'examen · {off.mastered} / {off.total} maîtrisées</small>
           </span>
+        </button>
+        <button className="menu-btn" onClick={props.onLearn}>
+          <span className="icon">📖</span>
+          <span><strong>Fiches de révision</strong><small>Les questions avec leurs réponses, à lire avant de se tester</small></span>
         </button>
         <button className="menu-btn" onClick={props.onRandom}>
           <span className="icon">🎲</span>
@@ -172,6 +188,74 @@ function Themes({ progress, onBack, onPick }: { progress: Progress; onBack: () =
           )
         })}
       </div>
+    </main>
+  )
+}
+
+function Learn({ onBack, onPick }: { onBack: () => void; onPick: (id: string) => void }) {
+  return (
+    <main className="screen">
+      <TopBar title="Fiches de révision" onBack={onBack} />
+      <p className="muted small intro">Choisissez un thème pour lire les questions et leurs réponses, dans l'ordre du livret.</p>
+      <div className="menu">
+        {themes.map((t) => {
+          const pool = questions.filter((q) => q.theme === t.id)
+          return (
+            <button key={t.id} className="menu-btn" onClick={() => onPick(t.id)}>
+              <span className="grow">
+                <strong>{t.title}</strong>
+                <small>{pool.filter((q) => q.official).length} questions officielles · {pool.length} au total</small>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </main>
+  )
+}
+
+function Sheet({ theme, onBack, onQuiz }: { theme: string; onBack: () => void; onQuiz: () => void }) {
+  const [officialOnly, setOfficialOnly] = useState(true)
+  const [hidden, setHidden] = useState(false)
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set())
+  const groups = useMemo(() => byPage(questions.filter((q) => q.theme === theme && (q.official || !officialOnly))), [theme, officialOnly])
+
+  const toggleHidden = () => {
+    setHidden(!hidden)
+    setRevealed(new Set())
+  }
+
+  return (
+    <main className="screen">
+      <TopBar title={themeTitle(theme)} onBack={onBack} />
+      <div className="sheet-tools">
+        <div className="segmented" role="group" aria-label="Questions affichées">
+          <button aria-pressed={officialOnly} onClick={() => setOfficialOnly(true)}>Officielles</button>
+          <button aria-pressed={!officialOnly} onClick={() => setOfficialOnly(false)}>Toutes</button>
+        </div>
+        <label className="small">
+          <input type="checkbox" checked={hidden} onChange={toggleHidden} /> Cacher les réponses
+        </label>
+      </div>
+      {groups.map(([page, qs]) => (
+        <section key={page} className="sheet-group">
+          <h3 className="muted small">{source(page)}</h3>
+          {qs.map((q) => (
+            <article key={q.id} className="card">
+              <strong>{nbsp(q.question)}</strong>
+              {hidden && !revealed.has(q.id) ? (
+                <button className="link reveal" onClick={() => setRevealed(new Set(revealed).add(q.id))}>Voir la réponse</button>
+              ) : (
+                <>
+                  <p className="good-text"><strong>{nbsp(q.answer)}</strong></p>
+                  <p className="small">{nbsp(q.explanation)}</p>
+                </>
+              )}
+            </article>
+          ))}
+        </section>
+      ))}
+      <button className="btn primary" onClick={onQuiz}>Me tester sur ce thème</button>
     </main>
   )
 }
@@ -383,6 +467,16 @@ function useCountdown(deadline: number | null) {
   }, [deadline])
   return deadline === null ? null : Math.max(0, deadline - now)
 }
+
+/** Regroupe les questions par page du livret ; celles hors livret (page 0) vont à la fin. */
+function byPage(qs: Question[]): [number, Question[]][] {
+  const groups = new Map<number, Question[]>()
+  for (const q of qs) groups.set(q.page, [...(groups.get(q.page) ?? []), q])
+  return [...groups].sort(([a], [b]) => (a || Infinity) - (b || Infinity))
+}
+
+/** Espaces insécables avant la ponctuation double, pour ne pas isoler un « ? » en début de ligne. */
+const nbsp = (text: string) => text.replace(/ ([?!:;»])/g, '\u00a0$1').replace(/« /g, '«\u00a0')
 
 const source = (page: number) => (page > 0 ? `Livret du citoyen, page ${page}` : 'Information hors du livret du citoyen')
 
